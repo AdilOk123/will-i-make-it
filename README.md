@@ -1,6 +1,8 @@
 # Will I Make It?
 A study planner that estimates your chance of finishing your tasks before the deadlines.
 
+**Live demo:** https://will-i-make-it.saduakasadil188.workers.dev
+
 ## How to use
 1. Enter how many free hours you have per day.
 2. Add a task: name, deadline and your guess of the hours needed.
