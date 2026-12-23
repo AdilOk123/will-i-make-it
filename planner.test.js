@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  START, daysLeft, todayPlan, forecast, percent, learnPace, hoursLeft,
+  START, daysLeft, todayPlan, forecast, percent, learnPace, hoursLeft, expected,
 } from './planner.js';
 
 const today = '2026-12-23';
@@ -73,4 +73,13 @@ test('a task over its guess still needs time', () => {
   const t = task('a', '2026-12-24', 2, { log: { '2026-12-22': 20 } });
   assert.equal(hoursLeft(t, START), 0.5);
   assert.ok(forecast([t], today, 1).overall < 0.01); // 10% of 20 h does not fit in 1 h
+});
+
+test('classmates pull the estimate towards their real hours', () => {
+  const t = count => task('a', today, 4, { group: { actual: 9, count } });
+  const own = expected(task('a', today, 4), exact);
+  assert.equal(own, 4);
+  assert.ok(own < expected(t(3), exact) && expected(t(3), exact) < expected(t(20), exact));
+  assert.ok(expected(t(20), exact) < 9);
+  assert.equal(expected(task('b', today, 4, { group: { actual: null, count: 2 } }), exact), 4);
 });

@@ -2,8 +2,9 @@ import {
   sum, daysLeft, todayPlan, forecast, percent, usedToday, learnPace,
 } from './planner.js';
 import {
-  loadTasks, saveTasks, loadFree, saveFree, loadTimer, saveTimer,
+  loadTasks, saveTasks, loadFree, saveFree, loadTimer, saveTimer, loadGroup, saveGroup,
 } from './storage.js';
+import { createGroup, getGroup, shareTask, unshareTask, sendResult } from './group.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, props) => Object.assign(document.createElement(tag), props);
@@ -29,12 +30,46 @@ function time(hours) {
 
 let tasks = loadTasks();
 let timer = loadTimer();
+let group = loadGroup();
 $('free').value = loadFree();
 
 function update() {
   saveTasks(tasks);
   saveTimer(timer);
+  saveGroup(group);
   show();
+}
+
+const message = text => { $('groupMessage').textContent = text; };
+
+// Run a group action and show its error, if any.
+async function online(fn) {
+  message('');
+  try { await fn(); } catch (e) { message(e.message); }
+  update();
+}
+
+const inGroup = t => group && t.group?.code === group.code;
+
+// Send my results, then load the group's results.
+async function sync() {
+  if (!group) return;
+  const { code } = group;
+  for (const t of tasks.filter(inGroup)) await sendResult(t);
+  const fresh = await getGroup(code);
+  if (group?.code !== code) return; // left the group while waiting
+  group = fresh;
+  for (const t of tasks.filter(inGroup)) {
+    const shared = group.tasks.find(g => g.id === t.group.id);
+    t.group = shared
+      ? { code, id: shared.id, count: shared.count, actual: shared.actual, guess: shared.guess }
+      : undefined; // removed from the group
+  }
+}
+
+async function join(code) {
+  group = await getGroup(code.trim().toUpperCase());
+  await sync();
 }
 
 function button(text, fn) {
@@ -90,6 +125,35 @@ async function finish(task) {
   if (actual === undefined) return;
   task.finished = true;
   task.actual = actual;
+  if (inGroup(task)) online(sync);
+}
+
+function reopen(task) {
+  task.finished = false;
+  delete task.actual;
+  if (inGroup(task)) online(sync);
+}
+
+async function share(task) {
+  await online(async () => {
+    const { id } = await shareTask(group.code, task);
+    task.group = { code: group.code, id };
+    await sync();
+  });
+}
+
+// Copy a group task into my own plan.
+async function take(shared) {
+  const guess = await ask(`How many hours do you think "${shared.name}" needs?`, 0, false);
+  if (guess === undefined) return;
+  tasks.push({
+    id: crypto.randomUUID(), name: shared.name, date: shared.date, hours: guess,
+    log: {}, finished: false,
+    group: {
+      code: group.code, id: shared.id, count: shared.count,
+      actual: shared.actual, guess: shared.guess,
+    },
+  });
 }
 
 function remove(task) {
@@ -105,6 +169,10 @@ function card(type, title, text, buttons) {
     make('strong', { textContent: title }), make('span', { textContent: text }), actions);
   return li;
 }
+
+const groupHours = g => g.actual
+  ? `${g.count} classmates guessed ${time(g.guess)}, it took ${time(g.actual)}`
+  : `${g.count || 0} of 3 reports needed for group results`;
 
 function openCard(t, chance, today) {
   let type = 'done';
@@ -122,20 +190,44 @@ function openCard(t, chance, today) {
   }
   return card(
     type, `${status} · ${t.name}`,
-    `Due ${t.date} · ${time(sum(t.log))} done · your guess ${time(t.hours)}`,
+    `Due ${t.date} · ${time(sum(t.log))} done · your guess ${time(t.hours)}`
+      + (inGroup(t) ? ` · ${groupHours(t.group)}` : ''),
     [
       clock,
       button('+0.5 h', () => log(t, 0.5)),
       button('−0.5 h', () => log(t, -0.5)),
       button('Finished', () => finish(t)),
+      ...(group && !inGroup(t) ? [button('Share', () => share(t))] : []),
       button('Delete', () => remove(t)),
     ]);
+}
+
+function groupCard(g) {
+  const mine = tasks.some(t => inGroup(t) && t.group.id === g.id);
+  return card('done', g.name, `Due ${g.date} · ${groupHours(g)}`, [
+    ...(!mine && daysLeft(g.date, day()) > 0 ? [button('Add to my plan', () => take(g))] : []),
+    ...(g.own ? [button('Remove from group', () => online(async () => {
+      await unshareTask(group.code, g.id);
+      await sync();
+    }))] : []),
+  ]);
+}
+
+function showGroup() {
+  $('noGroup').hidden = !!group;
+  $('inGroup').hidden = !group;
+  if (!group) return;
+  $('groupTitle').textContent = `${group.name} · code ${group.code}`;
+  const cards = group.tasks.map(groupCard);
+  $('groupTasks').replaceChildren(...(cards.length ? cards : [make('li', {
+    className: 'empty', textContent: 'No shared tasks yet. Press Share on one of yours.',
+  })]));
 }
 
 function finishedCard(t) {
   const result = t.actual > 0 ? `took ${time(t.actual)}` : 'real time unknown';
   return card('done', t.name, `Your guess ${time(t.hours)} · ${result}`, [
-    button('Reopen', () => { t.finished = false; delete t.actual; }),
+    button('Reopen', () => reopen(t)),
     button('Delete', () => remove(t)),
   ]);
 }
@@ -181,6 +273,7 @@ function show() {
   $('finishedBox').hidden = !finished.length;
   $('finishedTitle').textContent = `Finished (${finished.length})`;
   $('finished').replaceChildren(...finished);
+  showGroup();
   showClock();
 }
 
@@ -196,6 +289,50 @@ $('form').onsubmit = e => {
   e.target.reset();
 };
 $('free').oninput = () => { saveFree(Number($('free').value)); show(); };
-document.onvisibilitychange = () => { if (!document.hidden) show(); }; // maybe a new day
+
+$('create').onsubmit = e => {
+  e.preventDefault();
+  online(async () => {
+    group = { ...await createGroup($('groupName').value), tasks: [] };
+    e.target.reset();
+  });
+};
+$('join').onsubmit = e => {
+  e.preventDefault();
+  online(async () => { await join($('code').value); e.target.reset(); });
+};
+$('invite').onclick = async () => {
+  const link = `${location.origin}${location.pathname}?join=${group.code}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    message('Link copied. Send it to your classmates.');
+  } catch {
+    message(link);
+  }
+};
+$('leave').onclick = () => {
+  if (!confirm(`Leave "${group.name}"? Your own tasks stay. Code to return: ${group.code}`)) return;
+  group = null;
+  message('');
+  update();
+};
+
+// Invite link: ?join=CODE
+async function start() {
+  const code = new URLSearchParams(location.search).get('join');
+  if (code) {
+    history.replaceState(null, '', location.pathname);
+    if (code.toUpperCase() !== group?.code
+      && (!group || confirm(`Leave "${group.name}" and join the new group?`))) {
+      return online(() => join(code));
+    }
+  }
+  return online(sync);
+}
+
+document.onvisibilitychange = () => {
+  if (!document.hidden) online(sync); // maybe a new day or new group results
+};
 setInterval(showClock, 1000);
 update();
+start();

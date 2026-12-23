@@ -1,0 +1,8 @@
+# Publish only the files of the website.
+*
+!index.html
+!style.css
+!app.js
+!planner.js
+!storage.js
+!group.js

@@ -42,6 +42,33 @@
       <ul id="list"></ul>
     </section>
 
+    <section class="card">
+      <h2>Study group</h2>
+      <div id="noGroup">
+        <p class="note">See how long tasks really take your classmates. No names, no accounts.</p>
+        <form id="join">
+          <label for="code">Group code</label>
+          <input id="code" maxlength="8" autocomplete="off" placeholder="8 characters" required>
+          <button>Join</button>
+        </form>
+        <form id="create">
+          <label for="groupName">Or start a new group</label>
+          <input id="groupName" maxlength="60" placeholder="CS-101" required>
+          <button>Create</button>
+        </form>
+      </div>
+      <div id="inGroup">
+        <p><strong id="groupTitle"></strong></p>
+        <div class="actions">
+          <button id="invite" type="button">Copy invite link</button>
+          <button id="leave" type="button">Leave</button>
+        </div>
+        <p class="note">When you finish a shared task, your guess and real hours go to the group without your name. Results appear after 3 reports.</p>
+        <ul id="groupTasks"></ul>
+      </div>
+      <p id="groupMessage" class="note" role="status"></p>
+    </section>
+
     <details id="finishedBox">
       <summary id="finishedTitle"></summary>
       <ul id="finished"></ul>

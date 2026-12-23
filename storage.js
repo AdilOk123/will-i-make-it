@@ -18,3 +18,14 @@ export const saveFree = free => write('free', free);
 // Running timer: { id, start } or null. Saved, so it survives a page reload.
 export const loadTimer = () => read('timer', null);
 export const saveTimer = timer => write('timer', timer);
+
+// Study group: { code, name, tasks } or null.
+export const loadGroup = () => read('group', null);
+export const saveGroup = group => write('group', group);
+
+// Random id of this browser. It lets you change your own report. No name, no e-mail.
+export function memberId() {
+  const id = read('member', null) || crypto.randomUUID();
+  write('member', id);
+  return id;
+}

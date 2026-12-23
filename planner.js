@@ -4,6 +4,7 @@
 // tasks take 1.3x the guess, and this varies from task to task.
 export const START = { ratio: 1.3, spread: 0.35, count: 0 };
 const START_WEIGHT = 3; // the assumption counts as much as 3 finished tasks
+const OWN_WEIGHT = 3;   // your own estimate counts as much as 3 classmates
 
 export const sum = log => Object.values(log).reduce((a, b) => a + b, 0);
 
@@ -33,10 +34,20 @@ export function learnPace(tasks) {
   return { ratio: Math.exp(mean), spread: Math.sqrt(variance), count: logs.length };
 }
 
+// Expected real length of a task. Without classmates: your guess x your pace.
+// With classmates: a weighted average of that and the group's real hours.
+export function expected(t, pace) {
+  const own = t.hours * pace.ratio;
+  if (!t.group?.actual) return own;
+  const { actual, count } = t.group;
+  return Math.exp(
+    (OWN_WEIGHT * Math.log(own) + count * Math.log(actual)) / (OWN_WEIGHT + count));
+}
+
 // Expected hours still needed, rounded up to half hours.
 // An unfinished task always needs at least half an hour more.
 export const hoursLeft = (t, pace) =>
-  Math.max(0.5, Math.ceil((t.hours * pace.ratio - sum(t.log)) * 2) / 2);
+  Math.max(0.5, Math.ceil((expected(t, pace) - sum(t.log)) * 2) / 2);
 
 export function todayPlan(tasks, today, free, pace = START) {
   let left = Math.max(free - usedToday(tasks, today), 0);
@@ -67,9 +78,10 @@ export function forecast(tasks, today, free, pace = START, runs = 5000) {
     Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
   // Random real length. It must be longer than the work already done,
   // because the task is still unfinished.
-  const realHours = (t, done) => {
+  const typical = list.map(t => expected(t, pace));
+  const realHours = (typical, done) => {
     for (let i = 0; i < 50; i++) {
-      const real = t.hours * pace.ratio * Math.exp(pace.spread * normal());
+      const real = typical * Math.exp(pace.spread * normal());
       if (real > done) return real;
     }
     return done * 1.1; // far over the guess: assume 10% more
@@ -83,7 +95,7 @@ export function forecast(tasks, today, free, pace = START, runs = 5000) {
     let need = 0;
     let ok = true;
     list.forEach((t, i) => {
-      need += realHours(t, done[i]) - done[i];
+      need += realHours(typical[i], done[i]) - done[i];
       if (need <= daysLeft(t.date, today) * free - used) hits[i]++;
       else ok = false;
     });
