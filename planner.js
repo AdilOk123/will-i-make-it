@@ -1,8 +1,9 @@
 // Pure calculations only: no screen, no storage.
 
-// Assumed until the app learns from real data:
-export const RATIO = 1.3;   // tasks usually take 30% longer than the guess
-export const SPREAD = 0.35; // how much this varies from task to task
+// Starting assumption, used until there is real data:
+// tasks take 1.3x the guess, and this varies from task to task.
+export const START = { ratio: 1.3, spread: 0.35, count: 0 };
+const START_WEIGHT = 3; // the assumption counts as much as 3 finished tasks
 
 export const sum = log => Object.values(log).reduce((a, b) => a + b, 0);
 
@@ -18,11 +19,30 @@ export const active = (tasks, today) => tasks
 export const usedToday = (tasks, today) =>
   tasks.reduce((a, t) => a + (t.log[today] || 0), 0);
 
-export function todayPlan(tasks, today, free) {
+// Learn the user's pace from finished tasks (real hours / guessed hours).
+// It is a weighted average of the starting assumption and the real data.
+// Logarithms make "twice as long" and "twice as fast" equally strong.
+export function learnPace(tasks) {
+  const logs = tasks
+    .filter(t => t.finished && t.actual > 0)
+    .map(t => Math.log(Math.min(4, Math.max(0.25, t.actual / t.hours)))); // limit typos
+  const total = START_WEIGHT + logs.length;
+  const mean = logs.reduce((a, x) => a + x, START_WEIGHT * Math.log(START.ratio)) / total;
+  const variance = logs.reduce(
+    (a, x) => a + (x - mean) ** 2, START_WEIGHT * START.spread ** 2) / total;
+  return { ratio: Math.exp(mean), spread: Math.sqrt(variance), count: logs.length };
+}
+
+// Expected hours still needed, rounded up to half hours.
+// An unfinished task always needs at least half an hour more.
+export const hoursLeft = (t, pace) =>
+  Math.max(0.5, Math.ceil((t.hours * pace.ratio - sum(t.log)) * 2) / 2);
+
+export function todayPlan(tasks, today, free, pace = START) {
   let left = Math.max(free - usedToday(tasks, today), 0);
   const plan = [];
   for (const t of active(tasks, today)) {
-    const hours = Math.min(left, Math.max(t.hours - sum(t.log), 0));
+    const hours = Math.min(left, hoursLeft(t, pace));
     if (hours > 0) plan.push({ id: t.id, name: t.name, hours });
     left -= hours;
   }
@@ -40,11 +60,21 @@ function random(seed) {
 }
 
 // Monte Carlo: play the schedule many times with random task lengths.
-export function forecast(tasks, today, free, runs = 5000) {
+export function forecast(tasks, today, free, pace = START, runs = 5000) {
   const list = active(tasks, today);
   const rnd = random(1);
   const normal = () =>
     Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+  // Random real length. It must be longer than the work already done,
+  // because the task is still unfinished.
+  const realHours = (t, done) => {
+    for (let i = 0; i < 50; i++) {
+      const real = t.hours * pace.ratio * Math.exp(pace.spread * normal());
+      if (real > done) return real;
+    }
+    return done * 1.1; // far over the guess: assume 10% more
+  };
+  const done = list.map(t => sum(t.log));
   const used = Math.min(usedToday(tasks, today), free);
   const hits = list.map(() => 0);
   let all = 0;
@@ -53,8 +83,7 @@ export function forecast(tasks, today, free, runs = 5000) {
     let need = 0;
     let ok = true;
     list.forEach((t, i) => {
-      const real = t.hours * RATIO * Math.exp(SPREAD * normal());
-      need += Math.max(real - sum(t.log), 0.25); // unfinished: something is left
+      need += realHours(t, done[i]) - done[i];
       if (need <= daysLeft(t.date, today) * free - used) hits[i]++;
       else ok = false;
     });

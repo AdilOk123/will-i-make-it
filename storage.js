@@ -14,3 +14,7 @@ export const loadTasks = () => read('tasks', []).map(t => ({
 export const saveTasks = tasks => write('tasks', tasks);
 export const loadFree = () => read('free', 3);
 export const saveFree = free => write('free', free);
+
+// Running timer: { id, start } or null. Saved, so it survives a page reload.
+export const loadTimer = () => read('timer', null);
+export const saveTimer = timer => write('timer', timer);

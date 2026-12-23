@@ -19,7 +19,7 @@
     <section class="card">
       <h2>Chance to finish everything on time</h2>
       <p id="overall">—</p>
-      <p class="note">Simulated 5,000 times. Assumes tasks usually take 30% longer than you guess.</p>
+      <p id="pace" class="note"></p>
     </section>
 
     <form id="form" class="card">
@@ -38,10 +38,27 @@
     </section>
 
     <section>
-      <h2>All tasks</h2>
+      <h2>To do</h2>
       <ul id="list"></ul>
     </section>
+
+    <details id="finishedBox">
+      <summary id="finishedTitle"></summary>
+      <ul id="finished"></ul>
+    </details>
   </main>
+
+  <dialog id="ask">
+    <form method="dialog">
+      <label id="askText" for="askHours"></label>
+      <input id="askHours" type="number" min="0.1" step="any" required>
+      <div class="actions">
+        <button value="save">Save</button>
+        <button value="unsure" id="askUnsure" formnovalidate>Not sure</button>
+        <button value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>
