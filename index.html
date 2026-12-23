@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Успею ли я?</title>
+<style>
+body{font-family:sans-serif;max-width:480px;margin:auto;padding:16px}
+input,button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+</style>
+<h1>Успею ли я?</h1>
+<label>Свободных часов в день<input id="free" type="number" value="3" min="0"></label>
+<form id="form">
+  <input id="name" placeholder="Задание" required>
+  <input id="date" type="date" required>
+  <input id="hours" type="number" min="1" placeholder="Сколько часов нужно" required>
+  <button>Добавить</button>
+</form>
+<ul id="list"></ul>
+<script>
+const $ = id => document.getElementById(id);
+let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+
+function show() {
+  tasks.sort((a, b) => a.date.localeCompare(b.date)); // срочные сверху
+  const today = new Date().setHours(0, 0, 0, 0);
+  let total = 0;
+  $('list').replaceChildren(...tasks.map(t => {
+    total += t.hours; // часы на это и все более ранние задания
+    const days = Math.round((new Date(t.date + 'T00:00') - today) / 864e5);
+    const ok = total <= Math.max(days, 0) * Number($('free').value);
+    const li = document.createElement('li');
+    li.textContent = `${ok ? '✅ Успеваешь' : '🔥 Не успеваешь'}: ${t.name}, до ${t.date}, ${t.hours} ч`;
+    return li;
+  }));
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  tasks.push({ name: $('name').value, date: $('date').value, hours: Number($('hours').value) });
+  localStorage.setItem('tasks', JSON.stringify(tasks));
+  e.target.reset();
+  show();
+};
+$('free').oninput = show;
+show();
+</script>
