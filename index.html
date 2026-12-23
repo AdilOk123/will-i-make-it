@@ -1,35 +1,51 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Успею ли я?</title>
+<title>Will I Make It?</title>
 <style>
 body{font-family:sans-serif;max-width:480px;margin:auto;padding:16px}
-input,button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+input,#form button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+li{margin:8px 0}
 </style>
-<h1>Успею ли я?</h1>
-<label>Свободных часов в день<input id="free" type="number" value="3" min="0"></label>
+<h1>Will I Make It?</h1>
+<label>Free hours per day<input id="free" type="number" value="3" min="0"></label>
 <form id="form">
-  <input id="name" placeholder="Задание" required>
+  <input id="name" placeholder="Task" required>
   <input id="date" type="date" required>
-  <input id="hours" type="number" min="1" placeholder="Сколько часов нужно" required>
-  <button>Добавить</button>
+  <input id="hours" type="number" min="1" placeholder="Hours needed" required>
+  <button>Add</button>
 </form>
+<h2>Do today</h2>
+<ul id="today"></ul>
+<h2>All tasks</h2>
 <ul id="list"></ul>
 <script>
 const $ = id => document.getElementById(id);
 let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+const save = () => localStorage.setItem('tasks', JSON.stringify(tasks));
+const item = text => Object.assign(document.createElement('li'), { textContent: text });
 
 function show() {
-  tasks.sort((a, b) => a.date.localeCompare(b.date)); // срочные сверху
-  const today = new Date().setHours(0, 0, 0, 0);
-  let total = 0;
-  $('list').replaceChildren(...tasks.map(t => {
-    total += t.hours; // часы на это и все более ранние задания
-    const days = Math.round((new Date(t.date + 'T00:00') - today) / 864e5);
-    const ok = total <= Math.max(days, 0) * Number($('free').value);
-    const li = document.createElement('li');
-    li.textContent = `${ok ? '✅ Успеваешь' : '🔥 Не успеваешь'}: ${t.name}, до ${t.date}, ${t.hours} ч`;
+  tasks.sort((a, b) => a.date.localeCompare(b.date));
+  const now = new Date().setHours(0, 0, 0, 0);
+  const free = Number($('free').value);
+  let total = 0, left = free;
+  $('today').replaceChildren();
+  $('list').replaceChildren(...tasks.map((t, i) => {
+    const days = Math.round((new Date(t.date + 'T00:00') - now) / 864e5);
+    let status = '⌛ Deadline reached';
+    if (days > 0) {
+      total += t.hours;
+      status = total <= days * free ? '✅ On track' : '🔥 At risk';
+      const h = Math.min(left, t.hours);
+      if (h > 0) $('today').append(item(`${t.name}: ${h} h`));
+      left -= h;
+    }
+    const li = item(`${status}: ${t.name}, ${t.date}, ${t.hours} h `);
+    const del = Object.assign(document.createElement('button'), { textContent: 'Delete' });
+    del.onclick = () => { tasks.splice(i, 1); save(); show(); };
+    li.append(del);
     return li;
   }));
 }
@@ -37,7 +53,7 @@ function show() {
 $('form').onsubmit = e => {
   e.preventDefault();
   tasks.push({ name: $('name').value, date: $('date').value, hours: Number($('hours').value) });
-  localStorage.setItem('tasks', JSON.stringify(tasks));
+  save();
   e.target.reset();
   show();
 };
