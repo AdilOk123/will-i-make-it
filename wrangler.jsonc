@@ -1,6 +1,7 @@
 {
   "name": "will-i-make-it",
   "main": "worker.js",
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "." },
   // No database_id: Cloudflare creates the database on the first deploy.
