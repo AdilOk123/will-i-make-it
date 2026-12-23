@@ -16,13 +16,19 @@
       <input id="free" type="number" value="3" min="0" max="24">
     </section>
 
+    <section class="card">
+      <h2>Chance to finish everything on time</h2>
+      <p id="overall">—</p>
+      <p class="note">Simulated 5,000 times. Assumes tasks usually take 30% longer than you guess.</p>
+    </section>
+
     <form id="form" class="card">
       <label for="name">Task</label>
       <input id="name" placeholder="Math homework" required>
       <label for="date">Deadline</label>
       <input id="date" type="date" required>
       <label for="hours">Hours needed</label>
-      <input id="hours" type="number" min="1" placeholder="4" required>
+      <input id="hours" type="number" min="0.5" step="0.5" placeholder="4" required>
       <button>Add task</button>
     </form>
 
@@ -36,6 +42,6 @@
       <ul id="list"></ul>
     </section>
   </main>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

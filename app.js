@@ -1,57 +1,101 @@
+import { sum, daysLeft, todayPlan, forecast, percent, usedToday } from './planner.js';
+import { loadTasks, saveTasks, loadFree, saveFree } from './storage.js';
+
 const $ = id => document.getElementById(id);
-let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
-const save = () => localStorage.setItem('tasks', JSON.stringify(tasks));
 const make = (tag, props) => Object.assign(document.createElement(tag), props);
 
-// Local date as YYYY-MM-DD. Deadlines must be tomorrow or later.
-function tomorrow() {
+// Local date as YYYY-MM-DD.
+function day(offset = 0) {
   const d = new Date();
-  d.setDate(d.getDate() + 1);
+  d.setDate(d.getDate() + offset);
   const pad = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+let tasks = loadTasks();
+$('free').value = loadFree();
+
+function change(fn) {
+  fn();
+  saveTasks(tasks);
+  show();
+}
+
+const button = (text, fn) => {
+  const b = make('button', { textContent: text, type: 'button' });
+  b.onclick = () => change(fn);
+  return b;
+};
+
+function log(task, hours) {
+  const today = day();
+  task.log[today] = Math.max((task.log[today] || 0) + hours, 0);
+}
+
+function card(t, chance, today) {
+  let type = 'done';
+  let status = '⌛ Deadline reached';
+  if (t.finished) status = '🏁 Finished';
+  else if (daysLeft(t.date, today) > 0) {
+    const p = percent(chance);
+    type = p >= 80 ? 'ok' : p >= 50 ? 'warn' : 'risk';
+    status = `${p}% chance`;
+  }
+  const actions = make('div', { className: 'actions' });
+  if (!t.finished) {
+    actions.append(
+      button('+0.5 h', () => log(t, 0.5)),
+      button('−0.5 h', () => log(t, -0.5)),
+      button('Finished', () => { t.finished = true; }),
+    );
+  } else {
+    actions.append(button('Reopen', () => { t.finished = false; }));
+  }
+  actions.append(button('Delete', () => { tasks = tasks.filter(x => x !== t); }));
+
+  const li = make('li', { className: type });
+  li.append(
+    make('strong', { textContent: `${status} · ${t.name}` }),
+    make('span', { textContent: `Due ${t.date} · ${sum(t.log)} of ${t.hours} h done` }),
+    actions,
+  );
+  return li;
+}
+
 function show() {
-  tasks.sort((a, b) => a.date.localeCompare(b.date));
-  const now = new Date().setHours(0, 0, 0, 0);
+  const today = day();
   const free = Number($('free').value);
-  let total = 0; // hours for this task and all earlier ones
-  let left = free; // free hours still unplanned today
-  const today = [];
-
-  const items = tasks.map((t, i) => {
-    const days = Math.round((new Date(t.date + 'T00:00') - now) / 864e5);
-    let status = '⌛ Deadline reached';
-    let type = 'done';
-    if (days > 0) {
-      total += t.hours;
-      const ok = total <= days * free;
-      status = ok ? '✅ On track' : '🔥 At risk';
-      type = ok ? 'ok' : 'risk';
-      const h = Math.min(left, t.hours);
-      if (h > 0) today.push(make('li', { textContent: `${t.name}: ${h} h` }));
-      left -= h;
-    }
-    const li = make('li', { className: type });
-    const text = make('span', { textContent: `${status}: ${t.name}, ${t.date}, ${t.hours} h` });
-    const del = make('button', { textContent: 'Delete' });
-    del.onclick = () => { tasks.splice(i, 1); save(); show(); };
-    li.append(text, del);
-    return li;
-  });
-
+  const result = forecast(tasks, today, free);
   const empty = text => [make('li', { className: 'empty', textContent: text })];
-  $('today').replaceChildren(...(today.length ? today : empty('Nothing planned yet.')));
-  $('list').replaceChildren(...(items.length ? items : empty('No tasks yet. Add your first one.')));
+
+  $('overall').textContent =
+    result.overall === null ? '—' : `${percent(result.overall)}%`;
+
+  const plan = todayPlan(tasks, today, free)
+    .map(p => make('li', { textContent: `${p.name}: ${p.hours} h` }));
+  const nothing = usedToday(tasks, today) >= free && free > 0
+    ? 'Your free hours for today are used.'
+    : 'Nothing planned yet.';
+  $('today').replaceChildren(...(plan.length ? plan : empty(nothing)));
+
+  const sorted = [...tasks].sort((a, b) =>
+    a.finished - b.finished || a.date.localeCompare(b.date));
+  const items = sorted.map(t => card(t, result.tasks[t.id], today));
+  $('list').replaceChildren(
+    ...(items.length ? items : empty('No tasks yet. Add your first one.')));
 }
 
 $('form').onsubmit = e => {
   e.preventDefault();
-  tasks.push({ name: $('name').value, date: $('date').value, hours: Number($('hours').value) });
-  save();
+  const task = {
+    id: crypto.randomUUID(), name: $('name').value.trim(), date: $('date').value,
+    hours: Number($('hours').value), log: {}, finished: false,
+  };
+  if (!task.name || task.date < day(1)) return;
+  change(() => tasks.push(task));
   e.target.reset();
-  show();
 };
-$('date').min = tomorrow(); // the browser blocks past dates
-$('free').oninput = show;
+$('free').oninput = () => { saveFree(Number($('free').value)); show(); };
+$('date').min = day(1);
+saveTasks(tasks);
 show();
